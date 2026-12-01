@@ -419,6 +419,17 @@ def choose_day_action(
                 "detail": "Moving wet washing outdoors removes 300 g/h of evening indoor vapour.",
             }
 
+    if (
+        room["type"] == "bathroom"
+        and not room.get("extractor", True)
+        and day_cond_hours > 0
+    ):
+        return {
+            "type": "extract",
+            "label": "Run the extractor for 20 minutes after each shower.",
+            "detail": "No extractor? Open the window wide for 20 minutes.",
+        }
+
     window = (
         find_best_airing_window(day_hours, day_indoor_ahs)
         if airing_window is _UNSET
@@ -444,17 +455,6 @@ def choose_day_action(
             "type": "heat",
             "label": "Raise the room by 2 °C before sunset.",
             "detail": "Warmer walls keep surface RH below the mould growth curve.",
-        }
-
-    if (
-        room["type"] == "bathroom"
-        and showers_enabled
-        and not room.get("extractor", True)
-    ):
-        return {
-            "type": "extract",
-            "label": "Run the extractor for 20 minutes after each shower.",
-            "detail": "Shower pulses add 400 g of vapour into a small volume.",
         }
 
     if level in ("high", "severe"):

@@ -193,8 +193,8 @@ class TestModel(unittest.TestCase):
             all_hours=dry_hours,
             day_start_idx=0,
             day_indoor_ahs=indoor_ahs,
-            day_cond_hours=0,
-            day_peak_rh=78.0,
+            day_cond_hours=2,
+            day_peak_rh=95.0,
         )
         self.assertEqual(act_extract["type"], "extract")
 
@@ -211,6 +211,80 @@ class TestModel(unittest.TestCase):
             day_peak_rh=72.0,
         )
         self.assertEqual(act_none["type"], "none")
+
+    def test_bathroom_extractor_off_with_condensation_gets_extract(self) -> None:
+        bathroom = model.default_profile()["rooms"][1]
+        dry_hours = _make_day_hours(temp_c=10.0, rh=50.0, precip_mm=0.0)
+        indoor_ahs = [12.0] * 24
+
+        action = model.choose_day_action(
+            room=bathroom,
+            laundry_in_room=False,
+            showers_enabled=True,
+            day_hours=dry_hours,
+            all_hours=dry_hours,
+            day_start_idx=0,
+            day_indoor_ahs=indoor_ahs,
+            day_cond_hours=3,
+            day_peak_rh=98.0,
+        )
+        self.assertEqual(action["type"], "extract")
+        self.assertEqual(
+            action["label"],
+            "Run the extractor for 20 minutes after each shower.",
+        )
+        self.assertEqual(
+            action["detail"],
+            "No extractor? Open the window wide for 20 minutes.",
+        )
+
+        # Without condensation hours, the bathroom extract rule does not fire.
+        dry_bath_action = model.choose_day_action(
+            room=bathroom,
+            laundry_in_room=False,
+            showers_enabled=True,
+            day_hours=dry_hours,
+            all_hours=dry_hours,
+            day_start_idx=0,
+            day_indoor_ahs=indoor_ahs,
+            day_cond_hours=0,
+            day_peak_rh=78.0,
+        )
+        self.assertEqual(dry_bath_action["type"], "none")
+
+        # With extractor on, a condensing bathroom falls through to ventilate.
+        bathroom_with_fan = dict(bathroom, extractor=True)
+        fan_action = model.choose_day_action(
+            room=bathroom_with_fan,
+            laundry_in_room=False,
+            showers_enabled=True,
+            day_hours=dry_hours,
+            all_hours=dry_hours,
+            day_start_idx=0,
+            day_indoor_ahs=indoor_ahs,
+            day_cond_hours=3,
+            day_peak_rh=98.0,
+        )
+        self.assertEqual(fan_action["type"], "ventilate")
+
+    def test_bedroom_with_same_conditions_gets_ventilate(self) -> None:
+        bedroom = dict(model.default_profile()["rooms"][0], extractor=False)
+        dry_hours = _make_day_hours(temp_c=10.0, rh=50.0, precip_mm=0.0)
+        indoor_ahs = [12.0] * 24
+
+        action = model.choose_day_action(
+            room=bedroom,
+            laundry_in_room=False,
+            showers_enabled=True,
+            day_hours=dry_hours,
+            all_hours=dry_hours,
+            day_start_idx=0,
+            day_indoor_ahs=indoor_ahs,
+            day_cond_hours=3,
+            day_peak_rh=98.0,
+        )
+        self.assertEqual(action["type"], "ventilate")
+        self.assertIn("Open windows wide", action["label"])
 
     def test_airing_window_picks_best_block_or_none(self) -> None:
         wet_hours = _make_day_hours(temp_c=22.0, rh=90.0, precip_mm=2.0)

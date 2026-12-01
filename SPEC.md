@@ -195,15 +195,17 @@ Choose the first matching rule for each room and day:
 1. Laundry dries indoors in this room today, and the outdoor drying score is
    `>= 0.6` → `laundry-out`. "Dry the laundry outside. The line is good until
    HH:MM."
-2. Condensation hours in the next 24 hours `> 0` and outdoor AH is at least
+2. Bathroom, extractor marked off, and condensation hours in the next 24 hours
+   `> 0` → `extract`. "Run the extractor for 20 minutes after each shower."
+   Detail: "No extractor? Open the window wide for 20 minutes." Extract at the
+   source beats a later airing for a shower room.
+3. Condensation hours in the next 24 hours `> 0` and outdoor AH is at least
    1.0 g/m³ below indoor AH → `ventilate`. "Open windows wide at HH:MM for 30
    minutes." Add `tomorrow` or the weekday when the window is not today.
-3. Condensation hours in the next 24 hours `> 0` and outdoor AH is not lower →
+4. Condensation hours in the next 24 hours `> 0` and outdoor AH is not lower →
    `dehumidify`. "Keep the window closed. Run the extractor or dehumidifier."
-4. Peak surface RH `>= 85`, no condensation, and indoor temperature `< 19` →
+5. Peak surface RH `>= 85`, no condensation, and indoor temperature `< 19` →
    `heat`. "Raise the room by 2 °C before sunset."
-5. Bathroom, shower pulse, extractor marked off → `extract`. "Run the extractor
-   for 20 minutes after each shower."
 6. Otherwise → `none`. "No action. The room dries itself this week."
 
 The outdoor drying score is `clamp((8.0 - outdoor_ah) / 5.0, 0, 1) * (1 - rain_factor)`,
