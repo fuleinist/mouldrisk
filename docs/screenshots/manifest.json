@@ -1,0 +1,107 @@
+{
+  "url": "http://127.0.0.1:8099",
+  "tier": "B",
+  "title": "mouldrisk — Room condensation & mould risk",
+  "repo": "G:\\dev\\projects\\mouldrisk",
+  "gitSha": "cca94a7b42aa5c1ccbe2322eb39a91db6870e9ef",
+  "capturedAt": "2026-12-01T19:17:04.088Z",
+  "viewports": [
+    "1440x900",
+    "390x844"
+  ],
+  "tool": "playwright",
+  "httpStatus": 200,
+  "screenshots": [
+    {
+      "file": "docs/screenshots/hero-desktop.png",
+      "bytes": 223993
+    },
+    {
+      "file": "docs/screenshots/hero-mobile.png",
+      "bytes": 186841
+    }
+  ],
+  "results": {
+    "consoleErrors": [],
+    "pageErrors": [],
+    "failedRequests": [],
+    "overflow": false,
+    "mobile": {
+      "available": true,
+      "status": 200,
+      "overflow": false,
+      "kb": 182
+    },
+    "focus": {
+      "sampled": 6,
+      "withFocusStyle": 6,
+      "samples": [
+        {
+          "tag": "A",
+          "text": "Skip to content",
+          "outlineStyle": "solid",
+          "outlineWidth": "2px",
+          "boxShadow": "color(srgb 0.207843 0.815686 0.752941 / 0.28) 0px 0px 0px 4px"
+        },
+        {
+          "tag": "A",
+          "text": "mouldrisk",
+          "outlineStyle": "solid",
+          "outlineWidth": "2px",
+          "boxShadow": "color(srgb 0.207843 0.815686 0.752941 / 0.28) 0px 0px 0px 4px"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Light",
+          "outlineStyle": "solid",
+          "outlineWidth": "2px",
+          "boxShadow": "color(srgb 0.207843 0.815686 0.752941 / 0.28) 0px 0px 0px 4px"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Settings",
+          "outlineStyle": "solid",
+          "outlineWidth": "2px",
+          "boxShadow": "color(srgb 0.207843 0.815686 0.752941 / 0.28) 0px 0px 0px 4px"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Show tonight's airing",
+          "outlineStyle": "solid",
+          "outlineWidth": "2px",
+          "boxShadow": "color(srgb 0.207843 0.815686 0.752941 / 0.28) 0px 0px 0px 4px"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Edit rooms",
+          "outlineStyle": "solid",
+          "outlineWidth": "2px",
+          "boxShadow": "color(srgb 0.207843 0.815686 0.752941 / 0.28) 0px 0px 0px 4px"
+        }
+      ]
+    },
+    "reducedMotion": {
+      "available": true,
+      "matches": true,
+      "infinite": 0
+    },
+    "scene": {
+      "canvasCount": 0,
+      "fallbackExists": false,
+      "fallbackVisible": false,
+      "stats": null
+    },
+    "bundleKb": {
+      "uncompressed": {
+        "js": 40,
+        "css": 22,
+        "total": 62
+      },
+      "gzip": {
+        "jsKb": 11,
+        "cssKb": 5,
+        "totalKb": 16
+      }
+    }
+  }
+}

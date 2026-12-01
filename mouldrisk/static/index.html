@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>mouldrisk — Room condensation &amp; mould risk</title>
+  <link rel="stylesheet" href="/static/tokens.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="/" aria-label="mouldrisk home">
+        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="#0e131f" stroke="#35d0c0" stroke-width="2" />
+          <path d="M18 8C18 8 11 16.2 11 21.2C11 25.1 14.1 28 18 28C21.9 28 25 25.1 25 21.2C25 16.2 18 8 18 8Z" fill="#35d0c0" fill-opacity="0.22" stroke="#35d0c0" stroke-width="2" />
+          <path d="M13 22H23" stroke="#5aa9ff" stroke-width="2" stroke-linecap="round" />
+          <circle cx="18" cy="18" r="2" fill="#5aa9ff" />
+        </svg>
+        <span>mouldrisk</span>
+      </a>
+
+      <div class="topbar-meta">
+        <span id="data-badge" class="data-badge" role="status" aria-live="polite">
+          <span class="data-badge-dot" aria-hidden="true"></span>
+          <span id="data-badge-text">Loading forecast…</span>
+        </span>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch colour theme" title="Switch colour theme">
+          Light
+        </button>
+        <button id="settings-open" class="btn" type="button" aria-haspopup="dialog" aria-controls="settings-drawer">
+          Settings
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container">
+    <div class="stack">
+      <!-- Error state -->
+      <section id="error-state" class="state-card is-error" hidden aria-live="assertive">
+        <h1 class="card-title">Forecast unavailable</h1>
+        <p id="error-detail">Could not load the room risk plan.</p>
+        <button id="retry-btn" class="btn btn-primary" type="button">Retry</button>
+      </section>
+
+      <!-- Loading skeletons -->
+      <section id="loading-state" class="skeleton-grid" aria-label="Loading dashboard">
+        <div class="skeleton-box"></div>
+        <div class="skeleton-box tall"></div>
+        <div class="skeleton-box"></div>
+      </section>
+
+      <!-- Empty state -->
+      <section id="empty-state" class="state-card" hidden>
+        <h1 class="card-title">No rooms yet. Add a room to see its risk.</h1>
+        <p class="hero-reason">Add at least one room to estimate surface humidity, condensation hours, and tonight's best airing window.</p>
+        <button id="empty-add-btn" class="btn btn-primary" type="button">Add a room</button>
+      </section>
+
+      <!-- Main dashboard -->
+      <div id="dashboard" class="stack" hidden>
+        <!-- 1. Hero decision -->
+        <section class="hero" aria-labelledby="hero-decision">
+          <div>
+            <div class="hero-kicker">
+              <span id="hero-location">Point Cook</span>
+              <span aria-hidden="true">·</span>
+              <span id="hero-level-pill" class="level-pill level-low">LOW</span>
+            </div>
+            <h1 id="hero-decision" class="hero-title">Calculating this week's risk…</h1>
+            <p id="hero-reason" class="hero-reason"></p>
+            <div class="hero-actions">
+              <button id="hero-airing-btn" class="btn btn-primary" type="button">Show tonight's airing</button>
+              <button id="hero-edit-btn" class="btn btn-ghost" type="button">Edit rooms</button>
+            </div>
+          </div>
+
+          <div class="hero-stat" aria-label="Worst room mould index">
+            <span class="hero-stat-label" id="hero-stat-room">Worst room · Mould index (0–6)</span>
+            <div class="hero-stat-value">
+              <span id="hero-stat-index">0.0</span>
+              <span class="hero-stat-band" id="hero-stat-band">± 1.0</span>
+            </div>
+            <div class="hero-stat-sub" id="hero-stat-sub">0 condensation hours · low confidence</div>
+          </div>
+        </section>
+
+        <!-- 2. Hero visual: 168-hour surface RH chart + 7-day strip -->
+        <section class="card" aria-labelledby="chart-heading">
+          <div class="card-header">
+            <div>
+              <h2 id="chart-heading" class="card-title">168-hour surface humidity</h2>
+              <div id="chart-subtitle" class="card-sub">Surface RH (%) vs critical mould curve</div>
+            </div>
+            <div id="room-tabs" class="room-tabs" role="group" aria-label="Select room for chart"></div>
+          </div>
+
+          <div id="chart-sample-note" class="chart-sample-note" hidden></div>
+
+          <div class="chart-wrap">
+            <div id="surface-chart" aria-label="168-hour surface relative humidity chart"></div>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-swatch" style="background: var(--accent)"></span>Surface RH %</span>
+              <span class="legend-item"><span class="legend-swatch is-dashed"></span>Critical RH curve</span>
+              <span class="legend-item"><span class="legend-swatch is-box"></span>Condensation hours</span>
+            </div>
+          </div>
+          <div id="chart-readout" class="chart-readout">Select a room above to inspect its 7-day surface humidity profile.</div>
+
+          <div class="strip-wrap">
+            <div class="card-sub">7-day condensation hours across all rooms</div>
+            <div id="seven-day-strip"></div>
+          </div>
+
+          <details class="data-details">
+            <summary>Data table</summary>
+            <div class="table-scroll" id="surface-table-wrap"></div>
+          </details>
+        </section>
+
+        <!-- 3. Bento (5 cards) -->
+        <section class="bento" aria-label="Household risk details">
+          <!-- Card 1: Worst room + Quest -->
+          <article class="card bento-worst" aria-labelledby="worst-heading">
+            <div class="card-header">
+              <h2 id="worst-heading" class="card-title">Worst room</h2>
+              <span id="worst-level" class="level-pill level-low">LOW</span>
+            </div>
+            <div class="kpi-grid">
+              <div class="kpi">
+                <div class="kpi-label">Room</div>
+                <div class="kpi-val" id="worst-name">—</div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-label">Mould index</div>
+                <div class="kpi-val" id="worst-index">—</div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-label">Condensation</div>
+                <div class="kpi-val" id="worst-cond">—</div>
+              </div>
+              <div class="kpi">
+                <div class="kpi-label">Peak surface RH</div>
+                <div class="kpi-val" id="worst-rh">—</div>
+              </div>
+            </div>
+            <div class="action-box">
+              <p class="action-box-title" id="worst-action-label">—</p>
+              <p class="action-box-detail" id="worst-action-detail">—</p>
+            </div>
+            <div id="quest-panel" class="quest-box" aria-label="Daily action quest"></div>
+          </article>
+
+          <!-- Card 2: Rooms -->
+          <article class="card bento-rooms" aria-labelledby="rooms-heading">
+            <div class="card-header">
+              <h2 id="rooms-heading" class="card-title">Rooms</h2>
+              <span class="card-sub">Sorted highest risk first</span>
+            </div>
+            <div id="rooms-list" class="room-list"></div>
+          </article>
+
+          <!-- Card 3: Tonight -->
+          <article id="tonight-card" class="card bento-tonight" tabindex="-1" aria-labelledby="tonight-heading">
+            <div class="card-header">
+              <h2 id="tonight-heading" class="card-title">Tonight's airing</h2>
+              <span class="card-sub">Best 2-hour block</span>
+            </div>
+            <div id="tonight-body"></div>
+          </article>
+
+          <!-- Card 4: Drivers -->
+          <article class="card bento-drivers" aria-labelledby="drivers-heading">
+            <div class="card-header">
+              <h2 id="drivers-heading" class="card-title">Outdoor drivers</h2>
+              <span class="card-sub">Dew point &amp; rain</span>
+            </div>
+            <div id="drivers-sample-note" class="chart-sample-note" hidden></div>
+            <div class="chart-wrap">
+              <div id="drivers-chart" aria-label="7-day outdoor dew point and rain sparkline"></div>
+              <div class="chart-legend">
+                <span class="legend-item"><span class="legend-swatch" style="background: var(--accent-2)"></span>Dew point °C</span>
+                <span class="legend-item"><span class="legend-swatch" style="background: var(--accent)"></span>Rain mm</span>
+              </div>
+            </div>
+            <details class="data-details">
+              <summary>Data table</summary>
+              <div class="table-scroll" id="drivers-table-wrap"></div>
+            </details>
+          </article>
+
+          <!-- Card 5: Evidence log -->
+          <article class="card bento-evidence" aria-labelledby="evidence-heading">
+            <div class="card-header">
+              <h2 id="evidence-heading" class="card-title">Evidence log</h2>
+              <a class="btn btn-ghost" href="/api/evidence.csv" download="mouldrisk-evidence.csv">Export CSV</a>
+            </div>
+            <form id="evidence-form" class="evidence-form">
+              <div class="evidence-form-row">
+                <div class="field-group">
+                  <label class="field-label" for="ev-room">Room</label>
+                  <select id="ev-room" name="roomId" required></select>
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="ev-kind">Type</label>
+                  <select id="ev-kind" name="kind" required>
+                    <option value="condensation">Condensation</option>
+                    <option value="mould">Mould</option>
+                    <option value="smell">Smell</option>
+                    <option value="action">Action taken</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="ev-note">Observation (1–500 chars)</label>
+                <input id="ev-note" name="note" type="text" maxlength="500" placeholder="Water droplets on window frame at 07:15" required />
+              </div>
+              <button class="btn btn-primary" type="submit">Log observation</button>
+            </form>
+            <ul id="evidence-list" class="evidence-list" aria-label="Recent evidence entries"></ul>
+          </article>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div>
+        <strong>Sources:</strong> Open-Meteo 7-day forecast &amp; geocoding · VTT / Hukka–Viitanen mould growth curve ·
+        WHO indoor air quality guidance (dampness and mould) · ASCIA &amp; National Asthma Council guidance.
+      </div>
+      <div>
+        <strong>Model note:</strong> Surface temperature and VTT-style mould index are physics-based estimates, not sensor readings or lab tests.
+        Evidence logs are timestamped records only — no legal or medical advice. MIT Licence.
+      </div>
+    </div>
+  </footer>
+
+  <!-- Settings drawer -->
+  <div id="settings-backdrop" class="drawer-backdrop" hidden>
+    <div id="settings-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="drawer-head">
+        <h2 id="settings-title" class="card-title">Home &amp; room settings</h2>
+        <button id="settings-close" class="icon-btn" type="button" aria-label="Close settings">Close</button>
+      </div>
+
+      <div class="drawer-body">
+        <section class="field-group">
+          <label class="field-label" for="geo-query">Suburb search</label>
+          <div class="search-row">
+            <input id="geo-query" type="search" placeholder="Search suburb, e.g. Point Cook" />
+            <button id="geo-search-btn" class="btn" type="button">Search</button>
+          </div>
+          <div id="selected-location-summary" class="card-sub"></div>
+          <ul id="geo-results" class="search-results" aria-label="Location search results"></ul>
+        </section>
+
+        <section class="field-group">
+          <h3 class="card-title">Household habits</h3>
+          <label class="field-inline">
+            <input id="cfg-laundry-drying" type="checkbox" />
+            <span>Drying laundry indoors (+150 g/h vapour)</span>
+          </label>
+          <div class="field-group">
+            <label class="field-label" for="cfg-laundry-room">Room used for indoor laundry</label>
+            <select id="cfg-laundry-room"></select>
+          </div>
+          <label class="field-inline">
+            <input id="cfg-showers" type="checkbox" />
+            <span>Daily bathroom shower pulses (07:00 &amp; 19:30)</span>
+          </label>
+        </section>
+
+        <section class="field-group">
+          <div class="card-header">
+            <h3 class="card-title">Rooms</h3>
+            <button id="add-room-btn" class="btn" type="button">+ Add room</button>
+          </div>
+          <div id="rooms-editor" class="stack"></div>
+        </section>
+      </div>
+
+      <div class="drawer-foot">
+        <button id="reset-defaults-btn" class="btn btn-ghost" type="button">Reset defaults</button>
+        <button id="save-profile-btn" class="btn btn-primary" type="button">Save &amp; recalculate</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

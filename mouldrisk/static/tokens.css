@@ -1,0 +1,102 @@
+:root {
+  color-scheme: dark;
+
+  /* shared dark surfaces */
+  --bg: #07090f;
+  --bg-elevated: #0b0f19;
+  --surface: #0e131f;
+  --surface-2: #151c2b;
+  --surface-3: #1c2537;
+
+  /* ink */
+  --ink: #e8edf7;
+  --ink-soft: #c3ccdd;
+  --muted: #8b97ad;
+  --faint: #64728c;
+
+  /* borders */
+  --line: #232c3f;
+  --line-strong: #33405a;
+
+  /* cold-damp accents (SPEC 7.1) */
+  --accent: #35d0c0;
+  --accent-2: #5aa9ff;
+  --accent-ink: #041518;
+  --success: #3ddc97;
+  --warn: #ffb020;
+  --danger: #ff5c7a;
+
+  /* risk level tokens — always paired with text */
+  --level-low: var(--success);
+  --level-moderate: var(--warn);
+  --level-high: #ff8652;
+  --level-severe: var(--danger);
+
+  /* geometry */
+  --radius-sm: 10px;
+  --radius: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  /* spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  /* type scale */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --text-3xl: 40px;
+
+  /* system font stacks (zero web fonts) */
+  --font-display: ui-sans-serif, "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+
+  /* elevation */
+  --shadow-soft: 0 12px 32px rgba(0, 0, 0, 0.45);
+
+  /* motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 120ms;
+  --dur: 200ms;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f4f6fb;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #eff3fa;
+  --surface-3: #e3e9f5;
+
+  --ink: #101726;
+  --ink-soft: #2a3448;
+  --muted: #4a566d;
+  --faint: #61708a;
+
+  --line: #d9e1ef;
+  --line-strong: #becae0;
+
+  --accent: #0c7e73;
+  --accent-2: #1b65c7;
+  --accent-ink: #ffffff;
+  --success: #0e7c4d;
+  --warn: #995800;
+  --danger: #c22245;
+
+  --level-low: var(--success);
+  --level-moderate: var(--warn);
+  --level-high: #b84b14;
+  --level-severe: var(--danger);
+
+  --shadow-soft: 0 8px 24px rgba(16, 23, 38, 0.08);
+}

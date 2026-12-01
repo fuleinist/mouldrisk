@@ -253,6 +253,14 @@ Melbourne, recorded 2026-12-02. Use it in tests. Do not edit its values.
 Observed range in that file: temperature 11.3 to 34.2 °C, dew point 2.8 to
 18.1 °C.
 
+### 4.3 Offline sample mode
+
+If the live fetch fails and no cache exists, load the recorded fixture. Mark the
+response `sample: true`, `source: "Recorded Open-Meteo sample, Melbourne, 2026-12-02"`
+and `stale: true`. Show an amber badge with the sample date. Label every chart
+with the same note. This keeps the demo honest and usable offline. The app must
+never present the sample as current weather.
+
 ---
 
 ## 5. API contract
