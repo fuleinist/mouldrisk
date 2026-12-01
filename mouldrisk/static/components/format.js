@@ -31,9 +31,22 @@ export function formatDayShort(isoDate) {
   return `${days[dt.getUTCDay()]} ${String(d).padStart(2, "0")}`;
 }
 
-export function formatTimeRange(startIso, endIso) {
+export function formatWeekday(isoDate) {
+  if (!isoDate) return "";
+  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  return days[dt.getUTCDay()];
+}
+
+export function formatTimeRange(startIso, endIso, todayDate = null) {
   if (!startIso || !endIso) return "—";
-  return `${startIso.slice(11, 16)}–${endIso.slice(11, 16)}`;
+  const range = `${startIso.slice(11, 16)}–${endIso.slice(11, 16)}`;
+  const startDate = startIso.slice(0, 10);
+  if (todayDate && startDate !== todayDate.slice(0, 10)) {
+    return `${formatWeekday(startDate)} ${range}`;
+  }
+  return range;
 }
 
 export function formatTimestampShort(iso) {

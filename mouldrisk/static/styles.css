@@ -844,8 +844,8 @@ table.data-table th {
   color: var(--ink-soft);
 }
 
-/* Tonight card */
-.tonight-window {
+/* Next airing window card */
+.airing-window-time {
   font-family: var(--font-mono);
   font-size: var(--text-2xl);
   font-weight: 800;
@@ -853,7 +853,7 @@ table.data-table th {
   letter-spacing: -0.02em;
 }
 
-.tonight-none {
+.airing-window-none {
   padding: var(--space-3);
   border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--warn) 12%, var(--surface-2));
@@ -1074,7 +1074,7 @@ table.data-table th {
     grid-column: span 7;
   }
 
-  .bento-tonight {
+  .bento-airing {
     grid-column: span 4;
   }
 

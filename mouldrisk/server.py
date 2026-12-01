@@ -17,8 +17,11 @@ from mouldrisk import __version__
 from mouldrisk.geo import GeoClient, GeocodeUnavailableError
 from mouldrisk.model import (
     CONSTRUCTION_K,
+    DEFAULT_LAUNDRY_DAYS,
     ROOM_MOISTURE_G_PER_H,
+    WEEKDAYS,
     build_plan,
+    current_hour_index,
     default_profile,
 )
 from mouldrisk.store import Store
@@ -29,6 +32,7 @@ DOCS_DIR = Path(__file__).resolve().parent.parent / "docs"
 EVIDENCE_KINDS = frozenset({"condensation", "mould", "smell", "action", "other"})
 HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 ROOM_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{1,48}$")
+WEEKDAY_CANON: dict[str, str] = {day.lower(): day for day in WEEKDAYS}
 
 
 class ValidationError(ValueError):
@@ -91,6 +95,7 @@ def validate_profile(data: Any) -> dict[str, Any]:
     laundry_room_id = hh.get("laundryRoomId")
     if laundry_room_id is not None and not isinstance(laundry_room_id, str):
         raise ValidationError("household.laundryRoomId", "laundryRoomId must be a string or null.")
+    laundry_days = _validate_laundry_days(hh.get("laundryDays"))
 
     rooms_raw = data.get("rooms")
     if not isinstance(rooms_raw, list):
@@ -203,10 +208,40 @@ def validate_profile(data: Any) -> dict[str, Any]:
         "household": {
             "laundryDrying": laundry_drying,
             "laundryRoomId": laundry_room_id if seen_ids else None,
+            "laundryDays": laundry_days,
             "showers": showers,
         },
         "rooms": clean_rooms,
     }
+
+
+def _validate_laundry_days(raw: Any) -> list[str]:
+    """Validate household.laundryDays: Mon..Sun only, deduped, at most 7."""
+    if raw is None:
+        return list(DEFAULT_LAUNDRY_DAYS)
+    if not isinstance(raw, list):
+        raise ValidationError(
+            "household.laundryDays",
+            "laundryDays must be a list of weekday names (Mon to Sun).",
+        )
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            raise ValidationError(
+                "household.laundryDays",
+                "Each laundry day must be a weekday name from Mon to Sun.",
+            )
+        canon = WEEKDAY_CANON.get(item.strip().lower())
+        if canon is None:
+            raise ValidationError(
+                "household.laundryDays",
+                f"Unknown weekday {item!r}. Use Mon, Tue, Wed, Thu, Fri, Sat, or Sun.",
+            )
+        if canon not in seen:
+            seen.add(canon)
+            cleaned.append(canon)
+    return cleaned[:7]
 
 
 def _validate_float_range(value: Any, lo: float, hi: float, field: str) -> float:
@@ -250,6 +285,9 @@ class MouldRiskApp:
         """Return (profile, is_default)."""
         stored = self.store.get_profile()
         if stored is not None:
+            hh = stored.setdefault("household", {})
+            if "laundryDays" not in hh or hh["laundryDays"] is None:
+                hh["laundryDays"] = list(DEFAULT_LAUNDRY_DAYS)
             return stored, False
         return default_profile(), True
 
@@ -512,7 +550,14 @@ class MouldRiskHandler(BaseHTTPRequestHandler):
         plan_profile = dict(profile)
         plan_profile["location"] = loc
         tz_name = forecast.get("timezone") or loc.get("timezone") or "UTC"
-        plan = build_plan(plan_profile, forecast, generated_at=now_iso(tz_name))
+        generated_at = now_iso(tz_name)
+        now_idx = current_hour_index(forecast["hours"], generated_at)
+        plan = build_plan(
+            plan_profile,
+            forecast,
+            generated_at=generated_at,
+            current_hour_idx=now_idx,
+        )
         self._send_json(HTTPStatus.OK, plan)
 
     def _handle_evidence_list(self) -> None:

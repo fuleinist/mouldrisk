@@ -199,39 +199,50 @@ function renderRoomsList(rooms, selectedId) {
   });
 }
 
-function renderTonight(plan) {
-  const body = document.getElementById("tonight-body");
-  const t = plan.tonight;
-  if (!t) {
+function planTodayDate(plan) {
+  const genDate = (plan.generatedAt || "").slice(0, 10);
+  const hours = plan.outdoor?.hours || [];
+  if (genDate && hours.some((h) => (h.time || "").slice(0, 10) === genDate)) {
+    return genDate;
+  }
+  return hours[0]?.time?.slice(0, 10) || genDate || null;
+}
+
+function renderAiringWindow(plan) {
+  const body = document.getElementById("airing-window-body");
+  const w = plan.airingWindow;
+  if (!w) {
     body.innerHTML = `
-      <div class="tonight-none">
+      <div class="airing-window-none">
         <strong>No positive airing window in the next 24 hours.</strong>
         <p style="margin:6px 0 0">Outdoor air is as humid as the room or rainfall lowers the airing score. Keep windows closed and run an extractor or dehumidifier.</p>
       </div>
     `;
     return;
   }
+  const dropPositive = Math.max(0, Number(w.dropAh));
+  const todayDate = planTodayDate(plan);
   body.innerHTML = `
-    <div class="tonight-window">${escapeHtml(formatTimeRange(t.start, t.end))}</div>
+    <div class="airing-window-time">${escapeHtml(formatTimeRange(w.start, w.end, todayDate))}</div>
     <p class="hero-reason" style="margin:8px 0 12px">
-      Outdoor air is <strong>${Number(t.dropAh).toFixed(1)} g/m³ drier</strong> than ${escapeHtml(plan.hero.roomName)}.
+      Outdoor air is <strong>${dropPositive.toFixed(1)} g/m³ drier</strong> than ${escapeHtml(plan.hero.roomName)}.
     </p>
     <div class="kpi-grid">
       <div class="kpi">
         <div class="kpi-label">Outdoor AH</div>
-        <div class="kpi-val">${Number(t.outdoorAh).toFixed(1)} g/m³</div>
+        <div class="kpi-val">${Number(w.outdoorAh).toFixed(1)} g/m³</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Indoor AH</div>
-        <div class="kpi-val">${Number(t.indoorAh).toFixed(1)} g/m³</div>
+        <div class="kpi-val">${Number(w.indoorAh).toFixed(1)} g/m³</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Expected drop</div>
-        <div class="kpi-val">-${Number(t.dropAh).toFixed(1)} g/m³</div>
+        <div class="kpi-val">${dropPositive.toFixed(1)} g/m³</div>
       </div>
       <div class="kpi">
         <div class="kpi-label">Mean rain</div>
-        <div class="kpi-val">${Number(t.rainMm).toFixed(1)} mm</div>
+        <div class="kpi-val">${Number(w.rainMm).toFixed(1)} mm</div>
       </div>
     </div>
   `;
@@ -293,7 +304,7 @@ async function refreshAll() {
     renderHero(plan);
     renderWorstCard(plan);
     selectRoom(state.selectedRoomId || plan.hero.roomId);
-    renderTonight(plan);
+    renderAiringWindow(plan);
     renderDriversChart(
       document.getElementById("drivers-chart"),
       document.getElementById("drivers-table-wrap"),
@@ -335,6 +346,10 @@ function renderSettingsDraft() {
     `Selected: ${loc.name}${loc.admin1 ? `, ${loc.admin1}` : ""} (${Number(loc.lat).toFixed(3)}, ${Number(loc.lon).toFixed(3)} · ${loc.timezone})`;
 
   document.getElementById("cfg-laundry-drying").checked = Boolean(draft.household.laundryDrying);
+  const laundryDays = Array.isArray(draft.household.laundryDays)
+    ? draft.household.laundryDays
+    : ["Mon", "Thu"];
+  document.getElementById("cfg-laundry-days").value = laundryDays.join(",");
   document.getElementById("cfg-showers").checked = Boolean(draft.household.showers ?? true);
 
   const laundryRoomSel = document.getElementById("cfg-laundry-room");
@@ -453,10 +468,20 @@ function parseAiringsText(text) {
   return out;
 }
 
+function parseLaundryDaysText(text) {
+  return String(text || "")
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
 function syncDraftFromDom() {
   const draft = state.draftProfile;
   if (!draft) return;
   draft.household.laundryDrying = document.getElementById("cfg-laundry-drying").checked;
+  draft.household.laundryDays = parseLaundryDaysText(
+    document.getElementById("cfg-laundry-days").value
+  );
   draft.household.showers = document.getElementById("cfg-showers").checked;
   const laundrySel = document.getElementById("cfg-laundry-room").value;
   draft.household.laundryRoomId = laundrySel || null;
@@ -534,7 +559,7 @@ function wireEvents() {
   document.getElementById("settings-close").addEventListener("click", closeSettings);
 
   document.getElementById("hero-airing-btn").addEventListener("click", () => {
-    const target = document.getElementById("tonight-card");
+    const target = document.getElementById("airing-window-card");
     if (target) {
       target.scrollIntoView({ behavior: "smooth", block: "center" });
       target.focus({ preventScroll: true });
@@ -616,6 +641,7 @@ function wireEvents() {
       household: {
         laundryDrying: true,
         laundryRoomId: "bedroom-2",
+        laundryDays: ["Mon", "Thu"],
         showers: true,
       },
       rooms: [
@@ -626,7 +652,10 @@ function wireEvents() {
           construction: "poor",
           areaM2: 12,
           tempC: 18,
-          airings: [{ start: "07:00", minutes: 20 }],
+          airings: [
+            { start: "07:00", minutes: 20 },
+            { start: "18:30", minutes: 20 },
+          ],
           achOpen: 4.0,
           achClosed: 0.6,
           startIndex: 0,

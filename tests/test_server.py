@@ -151,10 +151,15 @@ class TestServer(unittest.TestCase):
         self.assertEqual(status, 200)
         plan = json.loads(raw.decode("utf-8"))
         self.assertIsNotNone(plan["hero"])
+        self.assertIn("airingWindow", plan)
+        self.assertNotIn("tonight", plan)
         self.assertEqual(len(plan["rooms"]), 3)
         for r in plan["rooms"]:
             self.assertEqual(len(r["days"]), 7)
             self.assertEqual(len(r["hours"]), 168)
+            if r["level"] in ("high", "severe"):
+                self.assertNotEqual(r["action"]["type"], "none")
+        self.assertGreater(len({r["level"] for r in plan["rooms"]}), 1)
 
         # Empty body POST (SPEC section 9 check #6)
         req = urllib.request.Request(f"{self.base_url}/api/plan", data=b"", method="POST")
@@ -162,6 +167,59 @@ class TestServer(unittest.TestCase):
             self.assertEqual(resp.status, 200)
             plan2 = json.loads(resp.read().decode("utf-8"))
             self.assertIsNotNone(plan2["hero"])
+            self.assertIn("airingWindow", plan2)
+
+    def test_profile_laundry_days_validation_and_dedupe(self) -> None:
+        # Default profile includes laundryDays ["Mon", "Thu"]
+        status, _, raw = self._request("/api/profile")
+        self.assertEqual(status, 200)
+        prof = json.loads(raw.decode("utf-8"))
+        self.assertEqual(prof["household"]["laundryDays"], ["Mon", "Thu"])
+
+        # Case normalization and deduplication
+        updated = default_profile()
+        updated["household"]["laundryDays"] = ["mon", "Thu", "MON", "sat", "Thu"]
+        put_st, _, put_raw = self._request("/api/profile", method="PUT", body=updated)
+        self.assertEqual(put_st, 200)
+        saved = json.loads(put_raw.decode("utf-8"))
+        self.assertEqual(saved["household"]["laundryDays"], ["Mon", "Thu", "Sat"])
+
+        # Empty list is valid
+        updated["household"]["laundryDays"] = []
+        empty_st, _, empty_raw = self._request("/api/profile", method="PUT", body=updated)
+        self.assertEqual(empty_st, 200)
+        self.assertEqual(json.loads(empty_raw.decode("utf-8"))["household"]["laundryDays"], [])
+
+        # Unknown weekday rejected with 400 and field name
+        bad = default_profile()
+        bad["household"]["laundryDays"] = ["Mon", "Funday"]
+        bad_st, _, bad_raw = self._request("/api/profile", method="PUT", body=bad)
+        self.assertEqual(bad_st, 400)
+        bad_json = json.loads(bad_raw.decode("utf-8"))
+        self.assertEqual(bad_json["field"], "household.laundryDays")
+
+        # Full weekday name rejected (must be Mon..Sun)
+        bad2 = default_profile()
+        bad2["household"]["laundryDays"] = ["Monday"]
+        bad2_st, _, bad2_raw = self._request("/api/profile", method="PUT", body=bad2)
+        self.assertEqual(bad2_st, 400)
+        self.assertEqual(json.loads(bad2_raw.decode("utf-8"))["field"], "household.laundryDays")
+
+        # Non-list rejected
+        bad3 = default_profile()
+        bad3["household"]["laundryDays"] = "Mon,Thu"
+        bad3_st, _, bad3_raw = self._request("/api/profile", method="PUT", body=bad3)
+        self.assertEqual(bad3_st, 400)
+        self.assertEqual(json.loads(bad3_raw.decode("utf-8"))["field"], "household.laundryDays")
+
+    def test_index_has_v11_copy_and_laundry_days_input(self) -> None:
+        status, _, raw = self._request("/")
+        self.assertEqual(status, 200)
+        html = raw.decode("utf-8")
+        self.assertIn("Show next airing window", html)
+        self.assertIn("Next airing window", html)
+        self.assertIn("cfg-laundry-days", html)
+        self.assertNotIn("Tonight's airing", html)
 
     def test_evidence_crud_and_csv_escaping(self) -> None:
         note = 'Water on frame, "corner" damp'

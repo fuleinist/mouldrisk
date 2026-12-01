@@ -56,7 +56,7 @@
       <!-- Empty state -->
       <section id="empty-state" class="state-card" hidden>
         <h1 class="card-title">No rooms yet. Add a room to see its risk.</h1>
-        <p class="hero-reason">Add at least one room to estimate surface humidity, condensation hours, and tonight's best airing window.</p>
+        <p class="hero-reason">Add at least one room to estimate surface humidity, condensation hours, and the next best airing window.</p>
         <button id="empty-add-btn" class="btn btn-primary" type="button">Add a room</button>
       </section>
 
@@ -73,7 +73,7 @@
             <h1 id="hero-decision" class="hero-title">Calculating this week's risk…</h1>
             <p id="hero-reason" class="hero-reason"></p>
             <div class="hero-actions">
-              <button id="hero-airing-btn" class="btn btn-primary" type="button">Show tonight's airing</button>
+              <button id="hero-airing-btn" class="btn btn-primary" type="button">Show next airing window</button>
               <button id="hero-edit-btn" class="btn btn-ghost" type="button">Edit rooms</button>
             </div>
           </div>
@@ -163,13 +163,13 @@
             <div id="rooms-list" class="room-list"></div>
           </article>
 
-          <!-- Card 3: Tonight -->
-          <article id="tonight-card" class="card bento-tonight" tabindex="-1" aria-labelledby="tonight-heading">
+          <!-- Card 3: Next airing window -->
+          <article id="airing-window-card" class="card bento-airing" tabindex="-1" aria-labelledby="airing-window-heading">
             <div class="card-header">
-              <h2 id="tonight-heading" class="card-title">Tonight's airing</h2>
+              <h2 id="airing-window-heading" class="card-title">Next airing window</h2>
               <span class="card-sub">Best 2-hour block</span>
             </div>
-            <div id="tonight-body"></div>
+            <div id="airing-window-body"></div>
           </article>
 
           <!-- Card 4: Drivers -->
@@ -264,11 +264,17 @@
           <h3 class="card-title">Household habits</h3>
           <label class="field-inline">
             <input id="cfg-laundry-drying" type="checkbox" />
-            <span>Drying laundry indoors (+150 g/h vapour)</span>
+            <span>Drying laundry indoors (+300 g/h, 18:00–23:59)</span>
           </label>
-          <div class="field-group">
-            <label class="field-label" for="cfg-laundry-room">Room used for indoor laundry</label>
-            <select id="cfg-laundry-room"></select>
+          <div class="room-editor-grid">
+            <div class="field-group">
+              <label class="field-label" for="cfg-laundry-days">Laundry days (Mon–Sun)</label>
+              <input id="cfg-laundry-days" type="text" placeholder="Mon,Thu" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="cfg-laundry-room">Room used for indoor laundry</label>
+              <select id="cfg-laundry-room"></select>
+            </div>
           </div>
           <label class="field-inline">
             <input id="cfg-showers" type="checkbox" />

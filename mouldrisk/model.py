@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from mouldrisk.psychro import (
@@ -16,10 +16,15 @@ from mouldrisk.psychro import (
 )
 
 CEILING_HEIGHT_M = 2.4
-LAUNDRY_MOISTURE_G_PER_H = 150.0
+LAUNDRY_MOISTURE_G_PER_H = 300.0
+LAUNDRY_START_HOUR = 18
+LAUNDRY_END_HOUR = 23
 SHOWER_PULSE_G = 400.0
 DEFAULT_ACH_OPEN = 4.0
 DEFAULT_ACH_CLOSED = 0.6
+
+WEEKDAYS: tuple[str, ...] = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+DEFAULT_LAUNDRY_DAYS: list[str] = ["Mon", "Thu"]
 
 ROOM_MOISTURE_G_PER_H: dict[str, float] = {
     "living": 80.0,
@@ -60,6 +65,7 @@ DEFAULT_PROFILE: dict[str, Any] = {
     "household": {
         "laundryDrying": True,
         "laundryRoomId": "bedroom-2",
+        "laundryDays": list(DEFAULT_LAUNDRY_DAYS),
         "showers": True,
     },
     "rooms": [
@@ -70,7 +76,10 @@ DEFAULT_PROFILE: dict[str, Any] = {
             "construction": "poor",
             "areaM2": 12.0,
             "tempC": 18.0,
-            "airings": [{"start": "07:00", "minutes": 20}],
+            "airings": [
+                {"start": "07:00", "minutes": 20},
+                {"start": "18:30", "minutes": 20},
+            ],
             "achOpen": 4.0,
             "achClosed": 0.6,
             "startIndex": 0.0,
@@ -175,7 +184,7 @@ def step_mould_index(m_index: float, rh_surf: float, t_surface: float) -> float:
     crit = rh_crit(t_surface)
     if rh_surf > crit + 2.0:
         tf = temp_factor(t_surface)
-        dm = min(0.08, 0.03 * ((rh_surf - crit) / 10.0) * tf)
+        dm = min(0.06, 0.02 * ((rh_surf - crit) / 10.0) * tf)
     elif rh_surf < 75.0:
         dm = -0.005
     else:
@@ -187,9 +196,17 @@ def risk_level(m_end: float, condensation_hours: int, peak_rh_surface: float) ->
     """Classify seven-day room risk into severe, high, moderate, or low."""
     if m_end >= 3.0 or condensation_hours >= 40:
         return "severe"
-    if m_end >= 2.0 or condensation_hours >= 20 or peak_rh_surface >= 95.0:
+    if (
+        m_end >= 2.0
+        or condensation_hours >= 20
+        or (condensation_hours >= 8 and peak_rh_surface >= 95.0)
+    ):
         return "high"
-    if m_end >= 1.0 or condensation_hours >= 8 or peak_rh_surface >= 88.0:
+    if (
+        m_end >= 1.0
+        or condensation_hours >= 8
+        or (condensation_hours >= 2 and peak_rh_surface >= 90.0)
+    ):
         return "moderate"
     return "low"
 
@@ -252,25 +269,74 @@ def _shower_moisture(hour_of_day: int, room_type: str, showers_enabled: bool) ->
     return 0.0
 
 
+_UNSET: Any = object()
+
+
+def _weekday_name(time_or_date: str) -> str:
+    """Return three-letter weekday name (Mon..Sun) for an ISO date or datetime."""
+    dt = datetime.fromisoformat(time_or_date[:10])
+    return WEEKDAYS[dt.weekday()]
+
+
+def _laundry_moisture(
+    time_str: str,
+    laundry_here: bool,
+    laundry_days: set[str],
+) -> float:
+    """Return laundry moisture addition (300 g/h from 18:00 to 23:59 on wash days)."""
+    if not laundry_here or not laundry_days:
+        return 0.0
+    hh = _hour_of_iso(time_str)
+    if LAUNDRY_START_HOUR <= hh <= LAUNDRY_END_HOUR and _weekday_name(time_str) in laundry_days:
+        return LAUNDRY_MOISTURE_G_PER_H
+    return 0.0
+
+
+def current_hour_index(
+    forecast_hours: list[dict[str, Any]],
+    now_iso_str: str,
+) -> int:
+    """Return the index of the current hour in forecast_hours (>= 0)."""
+    if not forecast_hours:
+        return 0
+    target = now_iso_str[:13] + ":00"
+    first_t = forecast_hours[0]["time"]
+    last_t = forecast_hours[-1]["time"]
+    if target <= first_t:
+        return 0
+    if target <= last_t:
+        for idx, h in enumerate(forecast_hours):
+            if h["time"] >= target:
+                return idx
+        return max(0, len(forecast_hours) - 2)
+    # Forecast is an older sample/cache from a past date: align to current hour-of-day.
+    hh = _hour_of_iso(now_iso_str)
+    return min(hh, max(0, len(forecast_hours) - 2))
+
+
 def find_best_airing_window(
     hours: list[dict[str, Any]],
     indoor_ahs: list[float],
+    start_idx: int = 0,
+    horizon: int = 24,
 ) -> dict[str, Any] | None:
-    """Find the highest-scoring positive two-hour airing block in a window."""
-    limit = min(len(hours), len(indoor_ahs), 24)
-    if limit < 2:
+    """Find the highest-scoring positive two-hour airing block from start_idx."""
+    begin = max(0, int(start_idx))
+    end_limit = min(len(hours), len(indoor_ahs), begin + max(0, int(horizon)))
+    if end_limit - begin < 2:
         return None
 
     best: dict[str, Any] | None = None
     best_score = 0.0
-    for idx in range(limit - 1):
+    for idx in range(begin, end_limit - 1):
         h0, h1 = hours[idx], hours[idx + 1]
         out_ah_0 = absolute_humidity(h0["tempC"], h0["rh"])
         out_ah_1 = absolute_humidity(h1["tempC"], h1["rh"])
         mean_out = (out_ah_0 + out_ah_1) / 2.0
         mean_in = (indoor_ahs[idx] + indoor_ahs[idx + 1]) / 2.0
         mean_rain = (h0["precipMm"] + h1["precipMm"]) / 2.0
-        score = (mean_in - mean_out) - 1.5 * mean_rain
+        drop_ah = mean_in - mean_out
+        score = drop_ah - 1.5 * mean_rain
         if score > best_score:
             best_score = score
             end_time = _add_hours_iso(h0["time"], 2)
@@ -279,7 +345,7 @@ def find_best_airing_window(
                 "end": end_time,
                 "outdoorAh": round(mean_out, 2),
                 "indoorAh": round(mean_in, 2),
-                "dropAh": round(mean_in - mean_out, 2),
+                "dropAh": round(drop_ah, 2),
                 "rainMm": round(mean_rain, 2),
                 "score": round(score, 2),
             }
@@ -288,9 +354,22 @@ def find_best_airing_window(
 
 def _add_hours_iso(iso_hour: str, delta_hours: int) -> str:
     dt = datetime.fromisoformat(iso_hour)
-    from datetime import timedelta
-
     return (dt + timedelta(hours=delta_hours)).strftime("%Y-%m-%dT%H:%M")
+
+
+def _format_ventilate_label(window_start_iso: str, today_date: str | None) -> str:
+    """Format the ventilate action label, adding tomorrow/weekday if not today."""
+    start_hhmm = window_start_iso[11:16]
+    if today_date:
+        start_date_str = window_start_iso[:10]
+        if start_date_str != today_date[:10]:
+            d_today = datetime.fromisoformat(today_date[:10]).date()
+            d_start = datetime.fromisoformat(start_date_str).date()
+            if (d_start - d_today).days == 1:
+                return f"Open windows wide tomorrow at {start_hhmm} for 30 minutes."
+            day_name = WEEKDAYS[d_start.weekday()]
+            return f"Open windows wide {day_name} at {start_hhmm} for 30 minutes."
+    return f"Open windows wide at {start_hhmm} for 30 minutes."
 
 
 def _laundry_good_until(
@@ -326,6 +405,9 @@ def choose_day_action(
     day_indoor_ahs: list[float],
     day_cond_hours: int,
     day_peak_rh: float,
+    airing_window: dict[str, Any] | None = _UNSET,
+    today_date: str | None = None,
+    level: str | None = None,
 ) -> dict[str, str]:
     """Select the single daily action for a room per SPEC.md section 3.6."""
     if laundry_in_room:
@@ -334,16 +416,19 @@ def choose_day_action(
             return {
                 "type": "laundry-out",
                 "label": f"Dry the laundry outside. The line is good until {until_hhmm}.",
-                "detail": "Moving wet washing outdoors removes 150 g/h of indoor vapour.",
+                "detail": "Moving wet washing outdoors removes 300 g/h of evening indoor vapour.",
             }
 
-    window = find_best_airing_window(day_hours, day_indoor_ahs)
+    window = (
+        find_best_airing_window(day_hours, day_indoor_ahs)
+        if airing_window is _UNSET
+        else airing_window
+    )
     if day_cond_hours > 0:
         if window is not None and window["dropAh"] >= 1.0:
-            start_hhmm = window["start"][11:16]
             return {
                 "type": "ventilate",
-                "label": f"Open windows wide at {start_hhmm} for 30 minutes.",
+                "label": _format_ventilate_label(window["start"], today_date),
                 "detail": (
                     f"Outdoor air is {window['dropAh']:.1f} g/m³ drier than the room."
                 ),
@@ -372,6 +457,23 @@ def choose_day_action(
             "detail": "Shower pulses add 400 g of vapour into a small volume.",
         }
 
+    if level in ("high", "severe"):
+        if window is not None and window["dropAh"] >= 1.0:
+            return {
+                "type": "ventilate",
+                "label": _format_ventilate_label(window["start"], today_date),
+                "detail": (
+                    f"Weekly risk is {level}. Outdoor air is {window['dropAh']:.1f} g/m³ drier than the room."
+                ),
+            }
+        return {
+            "type": "dehumidify",
+            "label": "Keep the window closed. Run the extractor or dehumidifier.",
+            "detail": (
+                f"Weekly risk is {level}. Outdoor air is too humid or wet to dry the room by airing."
+            ),
+        }
+
     return {
         "type": "none",
         "label": "No action. The room dries itself this week.",
@@ -383,6 +485,7 @@ def simulate_room(
     room: dict[str, Any],
     forecast_hours: list[dict[str, Any]],
     household: dict[str, Any],
+    current_hour_idx: int = 0,
 ) -> dict[str, Any]:
     """Run the 168-hour simulation for one room."""
     area_m2 = float(room["areaM2"])
@@ -398,16 +501,21 @@ def simulate_room(
         household.get("laundryDrying")
         and household.get("laundryRoomId") == room["id"]
     )
-    showers_on = bool(household.get("showers", True))
-    base_g = ROOM_MOISTURE_G_PER_H[room_type] + (
-        LAUNDRY_MOISTURE_G_PER_H if laundry_here else 0.0
+    raw_laundry_days = household.get("laundryDays")
+    laundry_days: set[str] = (
+        set(DEFAULT_LAUNDRY_DAYS) if raw_laundry_days is None else set(raw_laundry_days)
     )
+    showers_on = bool(household.get("showers", True))
+    base_g = ROOM_MOISTURE_G_PER_H[room_type]
 
     sat_in_ah = absolute_humidity(t_in, 100.0)
     first_out_ah = absolute_humidity(
         forecast_hours[0]["tempC"], forecast_hours[0]["rh"]
     )
-    c_in = min(equilibrium_ah(first_out_ah, base_g, ach_closed, vol), sat_in_ah)
+    first_g = base_g + _laundry_moisture(
+        forecast_hours[0]["time"], laundry_here, laundry_days
+    )
+    c_in = min(equilibrium_ah(first_out_ah, first_g, ach_closed, vol), sat_in_ah)
     m_index = clamp(float(room.get("startIndex", 0.0)), 0.0, 4.0)
 
     temps_out = [float(h["tempC"]) for h in forecast_hours]
@@ -427,7 +535,11 @@ def simulate_room(
     for idx, h in enumerate(forecast_hours):
         hh = _hour_of_iso(h["time"])
         c_out = absolute_humidity(h["tempC"], h["rh"])
-        g_hour = base_g + _shower_moisture(hh, room_type, showers_on)
+        g_hour = (
+            base_g
+            + _shower_moisture(hh, room_type, showers_on)
+            + _laundry_moisture(h["time"], laundry_here, laundry_days)
+        )
         ach = _effective_ach(hh, airings, ach_open, ach_closed)
         c_in = min(step_indoor_ah(c_in, c_out, g_hour, ach, vol), sat_in_ah)
 
@@ -464,32 +576,68 @@ def simulate_room(
             }
         )
 
+    confidence, band = room_confidence(room)
+    level = risk_level(m_index, total_cond, peak_rh)
+
+    start_idx = max(0, min(int(current_hour_idx), max(0, len(forecast_hours) - 1)))
+    airing_window = find_best_airing_window(
+        forecast_hours, indoor_ahs, start_idx=start_idx, horizon=24
+    )
+
+    today_date = forecast_hours[start_idx]["time"][:10]
+    laundry_today = laundry_here and (_weekday_name(today_date) in laundry_days)
+    next_24_h = forecast_hours[start_idx : start_idx + 24]
+    today_remaining_h = [h for h in next_24_h if h["time"][:10] == today_date]
+    next_24_rows = hourly_rows[start_idx : start_idx + 24]
+    next_24_in_ah = indoor_ahs[start_idx : start_idx + 24]
+    next_24_cond = sum(1 for row in next_24_rows if row["condensing"])
+    next_24_peak = max((row["surfaceRh"] for row in next_24_rows), default=0.0)
+
+    today_action = choose_day_action(
+        room=room,
+        laundry_in_room=laundry_today,
+        showers_enabled=showers_on,
+        day_hours=today_remaining_h,
+        all_hours=forecast_hours,
+        day_start_idx=start_idx,
+        day_indoor_ahs=next_24_in_ah,
+        day_cond_hours=next_24_cond,
+        day_peak_rh=next_24_peak,
+        airing_window=airing_window,
+        today_date=today_date,
+        level=level,
+    )
+
     days: list[dict[str, Any]] = []
-    day_actions: list[dict[str, str]] = []
     for day_idx in range(0, len(forecast_hours), 24):
         chunk_h = forecast_hours[day_idx : day_idx + 24]
         chunk_rows = hourly_rows[day_idx : day_idx + 24]
         chunk_in_ah = indoor_ahs[day_idx : day_idx + 24]
         if not chunk_rows:
             continue
+        day_date = chunk_rows[0]["time"][:10]
         day_cond = sum(1 for row in chunk_rows if row["condensing"])
         day_peak = max(row["surfaceRh"] for row in chunk_rows)
         day_min_c = min(row["surfaceC"] for row in chunk_rows)
-        action = choose_day_action(
-            room=room,
-            laundry_in_room=laundry_here,
-            showers_enabled=showers_on,
-            day_hours=chunk_h,
-            all_hours=forecast_hours,
-            day_start_idx=day_idx,
-            day_indoor_ahs=chunk_in_ah,
-            day_cond_hours=day_cond,
-            day_peak_rh=day_peak,
-        )
-        day_actions.append(action)
+        if day_idx <= start_idx < day_idx + 24:
+            action = today_action
+        else:
+            laundry_this_day = laundry_here and (_weekday_name(day_date) in laundry_days)
+            action = choose_day_action(
+                room=room,
+                laundry_in_room=laundry_this_day,
+                showers_enabled=showers_on,
+                day_hours=chunk_h,
+                all_hours=forecast_hours,
+                day_start_idx=day_idx,
+                day_indoor_ahs=chunk_in_ah,
+                day_cond_hours=day_cond,
+                day_peak_rh=day_peak,
+                today_date=day_date,
+            )
         days.append(
             {
-                "date": chunk_rows[0]["time"][:10],
+                "date": day_date,
                 "condensationHours": day_cond,
                 "peakSurfaceRh": round(day_peak, 1),
                 "indexEnd": chunk_rows[-1]["mouldIndex"],
@@ -497,15 +645,6 @@ def simulate_room(
                 "actionType": action["type"],
             }
         )
-
-    confidence, band = room_confidence(room)
-    level = risk_level(m_index, total_cond, peak_rh)
-    today_action = day_actions[0] if day_actions else {
-        "type": "none",
-        "label": "No action. The room dries itself this week.",
-        "detail": "",
-    }
-    tonight_window = find_best_airing_window(forecast_hours[:24], indoor_ahs[:24])
 
     return {
         "id": room["id"],
@@ -523,7 +662,7 @@ def simulate_room(
         "meanSurfaceC": round(sum(surface_temps) / len(surface_temps), 1),
         "indoorDewC": round(sum(indoor_dews) / len(indoor_dews), 1),
         "action": today_action,
-        "tonight": tonight_window,
+        "airingWindow": airing_window,
         "days": days,
         "hours": hourly_rows,
     }
@@ -533,14 +672,22 @@ def build_plan(
     profile: dict[str, Any],
     forecast: dict[str, Any],
     generated_at: str,
+    current_hour_idx: int | None = None,
 ) -> dict[str, Any]:
     """Assemble the complete weekly household risk plan."""
     forecast_hours = forecast["hours"]
     household = profile.get("household", {})
     rooms_input = profile.get("rooms", [])
 
+    now_idx = (
+        current_hour_index(forecast_hours, generated_at)
+        if current_hour_idx is None
+        else max(0, int(current_hour_idx))
+    )
+
     simulated = [
-        simulate_room(room, forecast_hours, household) for room in rooms_input
+        simulate_room(room, forecast_hours, household, current_hour_idx=now_idx)
+        for room in rooms_input
     ]
     simulated.sort(
         key=lambda r: (
@@ -553,10 +700,10 @@ def build_plan(
     )
 
     hero: dict[str, Any] | None = None
-    tonight: dict[str, Any] | None = None
+    airing_window: dict[str, Any] | None = None
     if simulated:
         worst = simulated[0]
-        tonight = worst.get("tonight")
+        airing_window = worst.get("airingWindow")
         hero = {
             "roomId": worst["id"],
             "roomName": worst["name"],
@@ -569,7 +716,7 @@ def build_plan(
         }
 
     cleaned_rooms = [
-        {k: v for k, v in r.items() if k != "tonight"} for r in simulated
+        {k: v for k, v in r.items() if k != "airingWindow"} for r in simulated
     ]
 
     outdoor_meta: dict[str, Any] = {
@@ -588,6 +735,6 @@ def build_plan(
         "outdoor": outdoor_meta,
         "hero": hero,
         "rooms": cleaned_rooms,
-        "tonight": tonight,
+        "airingWindow": airing_window,
         "limits": list(MODEL_LIMITS),
     }

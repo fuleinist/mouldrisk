@@ -15,13 +15,13 @@ Room-level condensation and mould risk forecast for the next seven days — answ
 
 Mould is a surface humidity problem, not simply an outdoor weather problem. When an interior wall cools below the indoor dew point for hours at a time, condensation forms and spores grow. The real driver is the interaction between outdoor dew point, indoor room temperature, wall insulation, ventilation habits, and indoor moisture sources such as showers or drying laundry.
 
-`mouldrisk` models each room's hourly wall surface climate over the next 168 hours and reduces it to one weekly risk ranking, one concrete daily action per room, and the single best two-hour airing window for tonight.
+`mouldrisk` models each room's hourly wall surface climate over the next 168 hours and reduces it to one weekly risk ranking, one concrete daily action per room, and the next best two-hour airing window.
 
 ## Features
 
 - **168-hour surface humidity chart**: plots each room's estimated surface RH against the critical mould growth curve, shading condensation hours, with a 7-day all-room condensation strip and a real `<details>` data table fallback.
 - **One action per room per day**: deterministic priority rules choose between `laundry-out`, `ventilate`, `dehumidify`, `heat`, `extract`, or `none`.
-- **Tonight's best airing window**: scores every two-hour block over the next 24 hours by indoor-to-outdoor absolute humidity drop minus rainfall penalty.
+- **Next airing window (`airingWindow`)**: scores every two-hour block over the next 24 hours from the current hour by indoor-to-outdoor absolute humidity drop minus rainfall penalty.
 - **Timestamped evidence log with CSV export**: log condensation, mould, smell, or remedial actions to SQLite and export RFC-4180 CSV (`at,room_id,room_name,kind,value,note`) for household records or rental disputes.
 - **Honest offline & stale handling**: caches Open-Meteo forecasts in SQLite for 60 minutes, surfaces stale cache age in an amber badge, and falls back to the clearly labelled recorded Melbourne sample (`2026-12-02`) when offline with no cache.
 - **Zero runtime dependencies**: Python 3.10+ standard library backend (`http.server`, `sqlite3`, `zoneinfo`, `urllib`) and plain browser ES modules with inline SVG charts — no framework, no CDN, no build step.
@@ -65,7 +65,7 @@ Capture metadata lives in `docs/screenshots/manifest.json`.
 The physics model runs four pure, deterministic steps over every hour of the 168-hour forecast:
 
 1. **Psychrometrics (Magnus–Tetens)**: computes saturation vapour pressure `es(T)`, vapour pressure `e`, dew point `Td(e)`, and outdoor absolute humidity `AH` (`g/m³`) for every forecast hour.
-2. **Indoor moisture balance**: advances each room's indoor absolute humidity `C_in` using a one-hour relaxation step driven by outdoor absolute humidity, room moisture generation (`G` by room type, plus `+150 g/h` for indoor laundry drying and `400 g` bathroom shower pulses), room air volume (`area × 2.4 m`), and time-weighted air-change rate (`ach_open` during airings, `ach_closed` otherwise).
+2. **Indoor moisture balance**: advances each room's indoor absolute humidity `C_in` using a one-hour relaxation step driven by outdoor absolute humidity, room moisture generation (`G` by room type, plus `+300 g/h` from 18:00 to 23:59 on selected indoor laundry days and `400 g` bathroom shower pulses), room air volume (`area × 2.4 m`), and time-weighted air-change rate (`ach_open` during airings, `ach_closed` otherwise).
 3. **Wall surface climate**: estimates interior surface temperature `T_surface = T_in - k * (T_in - T_out_eff)` from the trailing 3-hour outdoor temperature and wall construction factor `k` (`0.12` well insulated, `0.20` typical, `0.30` poor), then computes surface relative humidity `RH_surface` and condensation hours (`T_surface < Td(e_in)`).
 4. **Simplified VTT mould index & actions**: integrates a 0–6 mould index following the VTT / Hukka–Viitanen critical RH curve (`RH_crit(T) = clamp(80 + 0.6 * max(0, 20 - T), 80, 95)`) and temperature factor, classifies weekly risk (`low`, `moderate`, `high`, `severe`), and selects one daily action and the best two-hour airing window. Public health context follows WHO indoor air quality guidance on dampness and mould.
 
