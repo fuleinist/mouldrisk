@@ -112,7 +112,8 @@ Default moisture production `G` by room type:
 | kitchen | 100 | cooking |
 | laundry | 120 | wet room |
 
-Add 150 g/h to the chosen room while laundry dries indoors.
+Add 300 g/h to the chosen room from 18:00 to 23:59 on each selected laundry
+day. A laundry day adds 1.8 kg of water to the room. Add nothing on other days.
 
 Airing: default one window from 07:00 for 20 minutes. `ach_open` = 4.0.
 `ach_closed` = 0.6.
@@ -158,7 +159,7 @@ Per hour:
 
 ```
 if RH_surface > RH_crit + 2:
-    dM = min(0.08, 0.03 * ((RH_surface - RH_crit) / 10) * temp_factor)
+    dM = min(0.06, 0.02 * ((RH_surface - RH_crit) / 10) * temp_factor)
 elif RH_surface < 75:
     dM = -0.005
 else:
@@ -168,6 +169,10 @@ M = clamp(M + dM, 0, 6)
 
 Start index: user value from 0 to 4. Default 0.
 
+Calibration note: at 100 % surface RH and 20 °C the index rises about 1.0 per
+day. The VTT curve for pine reaches index 1 in roughly one day at that
+humidity. The simplified rate must not exceed that pace.
+
 ### 3.5 Risk level
 
 Evaluate the seven-day window:
@@ -175,22 +180,24 @@ Evaluate the seven-day window:
 | Level | Condition |
 |---|---|
 | severe | `M_end >= 3.0` or `condensation_hours >= 40` |
-| high | `M_end >= 2.0` or `condensation_hours >= 20` or `peak_rh_surface >= 95` |
-| moderate | `M_end >= 1.0` or `condensation_hours >= 8` or `peak_rh_surface >= 88` |
+| high | `M_end >= 2.0` or `condensation_hours >= 20` or (`condensation_hours >= 8` and `peak_rh_surface >= 95`) |
+| moderate | `M_end >= 1.0` or `condensation_hours >= 8` or (`condensation_hours >= 2` and `peak_rh_surface >= 90`) |
 | low | none of the above |
 
-Apply the first match from the top.
+Apply the first match from the top. A single high surface RH value must not
+raise a dry room above `low`. The level must agree with the action. A room at
+`high` or `severe` always has an action other than `none`.
 
 ### 3.6 Actions
 
 Choose the first matching rule for each room and day:
 
-1. Laundry dries indoors in this room, and the outdoor drying score is
+1. Laundry dries indoors in this room today, and the outdoor drying score is
    `>= 0.6` → `laundry-out`. "Dry the laundry outside. The line is good until
    HH:MM."
 2. Condensation hours in the next 24 hours `> 0` and outdoor AH is at least
    1.0 g/m³ below indoor AH → `ventilate`. "Open windows wide at HH:MM for 30
-   minutes."
+   minutes." Add `tomorrow` or the weekday when the window is not today.
 3. Condensation hours in the next 24 hours `> 0` and outdoor AH is not lower →
    `dehumidify`. "Keep the window closed. Run the extractor or dehumidifier."
 4. Peak surface RH `>= 85`, no condensation, and indoor temperature `< 19` →
@@ -204,15 +211,19 @@ where `rain_factor = min(1, rain_mm_3h / 2.0)`.
 
 ### 3.7 Airing window
 
-Search the next 24 hours for the best two-hour block. Score each block:
+Search the next 24 hours for the best two-hour block. Start the search at the
+current hour. A block that starts before the current hour is not valid, even if
+it scores well.
+
+Score each block:
 
 ```
 score = (indoor_ah - mean_outdoor_ah) - 1.5 * mean_rain_mm
 ```
 
 Return the highest non-negative block. Report start, end, mean outdoor AH,
-indoor AH and the expected drop. If no block is positive, return `null` and the
-action becomes `dehumidify`.
+indoor AH and the expected drop as a positive number. If no block is positive,
+return `null` and the action becomes `dehumidify`.
 
 ### 3.8 Confidence
 
@@ -296,7 +307,8 @@ Exactly 168 entries. Reject a missing or out-of-range `lat`/`lon` with 400.
 ```json
 {"location": {"name": "Point Cook", "lat": -37.91482, "lon": 144.75089,
               "timezone": "Australia/Melbourne"},
- "household": {"laundryDrying": true, "laundryRoomId": "bedroom-2"},
+ "household": {"laundryDrying": true, "laundryRoomId": "bedroom-2",
+               "laundryDays": ["Mon", "Thu"], "showers": true},
  "rooms": [
    {"id": "bedroom-2", "name": "Bedroom 2", "type": "bedroom",
     "construction": "poor", "areaM2": 12, "tempC": 18.0,
@@ -336,7 +348,7 @@ Body: `{"lat": -37.9, "lon": 144.75}` (optional when the profile has a location)
     "hours": [{"time": "2026-12-02T00:00", "surfaceC": 16.2,
                "surfaceRh": 88.4, "condensing": false, "mouldIndex": 0.2}]}
  ],
- "tonight": {"start": "2026-12-02T19:00", "end": "2026-12-02T21:00",
+ "airingWindow": {"start": "2026-12-02T19:00", "end": "2026-12-02T21:00",
              "outdoorAh": 7.4, "indoorAh": 11.2, "dropAh": 3.8,
              "rainMm": 0.0},
  "limits": ["Surface temperature is an estimate, not a measurement.",
@@ -367,11 +379,16 @@ Melbourne fixture, so the demo shows a real decision.
 
 | id | name | type | construction | area | temp | airings | extractor |
 |---|---|---|---|---|---|---|---|
-| bedroom-2 | Bedroom 2 | bedroom | poor | 12 m² | 18.0 °C | 07:00 × 20 min | true |
+| bedroom-2 | Bedroom 2 | bedroom | poor | 12 m² | 18.0 °C | 07:00 × 20 min, 18:30 × 20 min | true |
 | bathroom | Bathroom | bathroom | poor | 6 m² | 19.0 °C | 07:30 × 15 min | false |
 | living | Living room | living | well | 24 m² | 22.0 °C | 07:00 × 30 min, 17:00 × 20 min | true |
 
-Household: `laundryDrying: true`, `laundryRoomId: "bedroom-2"`.
+Household: `laundryDrying: true`, `laundryRoomId: "bedroom-2"`,
+`laundryDays: ["Mon", "Thu"]`.
+
+Laundry moisture: on each selected day, add 300 g/h from 18:00 to 23:59 to the
+laundry room. That is 1.8 kg of water per wash day. A daily wash is not
+realistic and makes the demo look alarmist.
 Location: Point Cook, Victoria.
 
 Bathroom shower pulses: 07:00 and 19:30, each 400 g over one hour, when the
@@ -401,13 +418,14 @@ Background stays `#07090f`. Surfaces use the shared token values.
 1. Topbar: logo mark, name, data badge with source and last updated, theme
    toggle, settings button.
 2. Hero: decision sentence, one-line reason, primary button
-   `Show tonight's airing`, and one big statistic (worst room index and band).
+   `Show next airing window`, and one big statistic (worst room index and band).
 3. Hero visual: 168-hour surface RH chart for the selected room, with the
    critical RH curve. Below it, a 7-day condensation-hours strip for all rooms.
 4. Bento: 5 cards.
    - Worst room: level, index, condensation hours, action.
    - Rooms: one row per room with a text level, hours and action.
-   - Tonight: the best airing window, or the reason there is none.
+   - Next airing window: the best block, or the reason there is none. Show the
+     weekday when the block is not today. Label it `Next airing window`.
    - Drivers: outdoor dew point and rain sparkline, with a text table.
    - Evidence log: add a note, list the last five, export CSV.
 5. Footer: sources, model note, licence, disclaimer.
@@ -515,6 +533,9 @@ The build is accepted only when every item passes. I re-run each one myself.
 | 13 | README | file check | all sections from §10 present |
 | 14 | Logo | file check | `docs/logo.png` under 500 KB, or `docs/logo.svg` with a note |
 | 15 | Bundle | sum of static JS and CSS | under 120 KB raw |
+| 16 | Airing time | `POST /api/plan` twice, 2 s apart | `airingWindow.start` is at or after the current hour |
+| 17 | Level honesty | unit test | a room with 0 condensation hours and `M_end < 1.0` is `low` or `moderate`, never `high` |
+| 18 | Action agreement | unit test | `high` and `severe` rooms never return the `none` action |
 
 ---
 
