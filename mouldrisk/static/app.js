@@ -12,6 +12,7 @@ import {
   formatTimestampShort,
 } from "./components/format.js";
 import { recordEvidenceBadge, renderQuest } from "./components/quest.js";
+import { renderSporecast } from "./components/sporecast.js";
 import { showToast } from "./components/toast.js";
 
 const THEME_KEY = "mouldrisk:theme";
@@ -310,6 +311,14 @@ async function refreshAll() {
       document.getElementById("drivers-table-wrap"),
       plan.outdoor
     );
+    if (plan.sporecast) {
+      renderSporecast(
+        document.getElementById("spore-chart"),
+        document.getElementById("spore-table-wrap"),
+        document.getElementById("spore-rooms"),
+        plan.sporecast
+      );
+    }
     renderEvidence(state.evidence);
     showView("dashboard");
   } catch (err) {

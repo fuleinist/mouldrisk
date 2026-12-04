@@ -121,7 +121,7 @@
           </details>
         </section>
 
-        <!-- 3. Bento (5 cards) -->
+        <!-- 3. Bento (6 cards) -->
         <section class="bento" aria-label="Household risk details">
           <!-- Card 1: Worst room + Quest -->
           <article class="card bento-worst" aria-labelledby="worst-heading">
@@ -192,7 +192,23 @@
             </details>
           </article>
 
-          <!-- Card 5: Evidence log -->
+          <!-- Card 5: Sporecast -->
+          <article class="card bento-spore" aria-labelledby="spore-heading">
+            <div class="card-header">
+              <h2 id="spore-heading" class="card-title">Sporecast</h2>
+              <span class="card-sub">Peak spore release, next 7 days</span>
+            </div>
+            <div class="chart-wrap">
+              <div id="spore-chart" aria-label="7-day outdoor spore release chart"></div>
+            </div>
+            <div id="spore-rooms" class="room-list"></div>
+            <details class="data-details">
+              <summary>Data table</summary>
+              <div class="table-scroll" id="spore-table-wrap"></div>
+            </details>
+          </article>
+
+          <!-- Card 6: Evidence log -->
           <article class="card bento-evidence" aria-labelledby="evidence-heading">
             <div class="card-header">
               <h2 id="evidence-heading" class="card-title">Evidence log</h2>
