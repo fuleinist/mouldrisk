@@ -573,6 +573,7 @@ def simulate_room(
                 "mouldIndex": round(m_index, 2),
                 "indoorAh": round(c_in, 2),
                 "outdoorAh": round(c_out, 2),
+                "ach": round(ach, 2),
             }
         )
 
@@ -715,6 +716,10 @@ def build_plan(
             "action": worst["action"],
         }
 
+    from mouldrisk.spores import build_sporecast
+
+    sporecast = build_sporecast(forecast_hours, simulated)
+
     cleaned_rooms = [
         {k: v for k, v in r.items() if k != "airingWindow"} for r in simulated
     ]
@@ -736,5 +741,6 @@ def build_plan(
         "hero": hero,
         "rooms": cleaned_rooms,
         "airingWindow": airing_window,
+        "sporecast": sporecast,
         "limits": list(MODEL_LIMITS),
     }

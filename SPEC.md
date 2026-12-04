@@ -237,6 +237,57 @@ return `null` and the action becomes `dehumidify`.
 
 Show the band as text, for example `2.4 ± 0.5`.
 
+### 3.9 Spore release index
+
+Deterministic 0–100 hourly spore release pressure for outdoor air and each room,
+implemented as pure functions in `mouldrisk/spores.py`. Every index is clamped
+to `0..100` before rounding to one decimal place.
+
+Outdoor spore release index for hour `idx`:
+
+```
+trailing_rain_mm(idx, 24) = sum(precipMm over max(0, idx-23)..idx)
+rh_fall(idx, 3)           = max(0, max(rh over max(0, idx-2)..idx-1, default=rh[idx]) - rh[idx])
+wet     = clamp(trailing_rain_mm(idx, 24) / 5.0, 0, 1)
+release = clamp(rh_fall(idx, 3) / 15.0, 0, 1)
+warm    = clamp(1 - abs(tempC[idx] - 22) / 16, 0, 1)
+index   = round(clamp(100 * wet * warm * (0.30 + 0.70 * release), 0, 100), 1)
+```
+
+Indoor spore release index for one room hour:
+
+```
+reservoir = clamp(mould_index / 3.0, 0, 1)
+drying    = clamp((rh_prev - rh_now) / 15.0, 0, 1)
+airing    = clamp((ach - 0.6) / 3.4, 0, 1)
+index     = round(clamp(100 * reservoir * (0.15 + 0.85 * max(drying, airing)), 0, 100), 1)
+```
+
+Constants:
+
+| Constant | Meaning |
+|---|---|
+| `5.0 mm` | 24-hour rainfall saturating the outdoor wetness term (`wet = 1`) |
+| `15.0 %` | RH drop saturating the drying release term (`release = 1`, `drying = 1`) |
+| `22 °C`, `16 °C` | Optimal outdoor release temperature and half-width (`warm = 0` at `<= 6 °C` or `>= 38 °C`) |
+| `0.30` / `0.70` | Outdoor baseline wet release fraction vs drying-burst release weight |
+| `3.0` | Mould index saturating the indoor spore reservoir (`reservoir = 1`) |
+| `0.6`, `3.4` | Baseline closed ACH (`0.6`) and span to open ACH (`4.0 - 0.6 = 3.4`) |
+| `0.15` / `0.85` | Indoor still-air baseline release fraction vs drying/airing disturbance weight |
+
+Level thresholds:
+
+| Level | Condition |
+|---|---|
+| low | `index < 20` |
+| moderate | `20 <= index < 45` |
+| high | `45 <= index < 70` |
+| severe | `index >= 70` |
+
+Hourly values are rolled up into 24-hour positional chunks (`date`, `peakIndex`,
+`peakTime`, `meanIndex`, plus `wetMm` for outdoor rows). Rooms are sorted by
+`peakIndex` descending.
+
 ---
 
 ## 4. Data sources
@@ -348,11 +399,26 @@ Body: `{"lat": -37.9, "lon": 144.75}` (optional when the profile has a location)
               "peakSurfaceRh": 93.0, "indexEnd": 0.8,
               "minSurfaceC": 15.9, "actionType": "ventilate"}],
     "hours": [{"time": "2026-12-02T00:00", "surfaceC": 16.2,
-               "surfaceRh": 88.4, "condensing": false, "mouldIndex": 0.2}]}
+               "surfaceRh": 88.4, "condensing": false, "mouldIndex": 0.2,
+               "ach": 0.6}]}
  ],
  "airingWindow": {"start": "2026-12-02T19:00", "end": "2026-12-02T21:00",
              "outdoorAh": 7.4, "indoorAh": 11.2, "dropAh": 3.8,
              "rainMm": 0.0},
+ "sporecast": {"level": "moderate",
+               "summary": "Outdoor spore release peaks at 26/100 on Mon 01:00, after 0.6 mm of rain in the previous 24 hours.",
+               "peak": {"time": "2026-12-07T01:00", "index": 26.2, "level": "moderate"},
+               "outdoor": {"level": "moderate",
+                           "days": [{"date": "2026-12-02", "peakIndex": 0.0,
+                                     "peakTime": "2026-12-02T00:00",
+                                     "meanIndex": 0.0, "wetMm": 0.0}]},
+               "rooms": [{"id": "bathroom", "name": "Bathroom", "level": "severe",
+                          "peakIndex": 72.5, "peakTime": "2026-12-08T09:00",
+                          "meanIndex": 15.3, "reservoir": 1.0,
+                          "days": [{"date": "2026-12-02", "peakIndex": 1.3,
+                                    "peakTime": "2026-12-02T08:00",
+                                    "meanIndex": 0.6}]}],
+               "note": "Spore pressure is a model estimate from rain, humidity and the mould index. It is not a spore count."},
  "limits": ["Surface temperature is an estimate, not a measurement.",
             "The mould index is a model output, not a lab result."]}
 ```
@@ -478,6 +544,7 @@ mouldrisk/
     __main__.py          # argparse: --port, --host, --db
     psychro.py           # es, vapour_pressure, dew_point, absolute_humidity
     model.py             # room simulation, mould index, actions, airing window
+    spores.py            # outdoor and indoor spore release index and 7-day rollup
     weather.py           # Open-Meteo client, cache, stale handling
     geo.py               # geocoding client and cache
     store.py             # SQLite: profile, forecast cache, geocode cache, evidence
@@ -488,6 +555,7 @@ mouldrisk/
       styles.css
       app.js
       components/chart.js
+      components/sporecast.js
       components/quest.js
       components/toast.js
       components/format.js
@@ -495,6 +563,7 @@ mouldrisk/
     fixtures/openmeteo-melbourne.json
     test_psychro.py
     test_model.py
+    test_spores.py
     test_store.py
     test_weather.py
     test_server.py

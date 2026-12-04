@@ -22,6 +22,7 @@ Mould is a surface humidity problem, not simply an outdoor weather problem. When
 - **168-hour surface humidity chart**: plots each room's estimated surface RH against the critical mould growth curve, shading condensation hours, with a 7-day all-room condensation strip and a real `<details>` data table fallback.
 - **One action per room per day**: deterministic priority rules choose between `laundry-out`, `ventilate`, `dehumidify`, `heat`, `extract`, or `none`.
 - **Next airing window (`airingWindow`)**: scores every two-hour block over the next 24 hours from the current hour by indoor-to-outdoor absolute humidity drop minus rainfall penalty.
+- **Sporecast**: deterministic 0–100 hourly spore release index for outdoor air (trailing 24 h rain, 3 h RH fall, warmth) and each room (mould reservoir, surface drying, airing ACH), rolled up over 7 days with an inline SVG bar chart and data table fallback.
 - **Timestamped evidence log with CSV export**: log condensation, mould, smell, or remedial actions to SQLite and export RFC-4180 CSV (`at,room_id,room_name,kind,value,note`) for household records or rental disputes.
 - **Honest offline & stale handling**: caches Open-Meteo forecasts in SQLite for 60 minutes, surfaces stale cache age in an amber badge, and falls back to the clearly labelled recorded Melbourne sample (`2026-12-02`) when offline with no cache.
 - **Zero runtime dependencies**: Python 3.10+ standard library backend (`http.server`, `sqlite3`, `zoneinfo`, `urllib`) and plain browser ES modules with inline SVG charts — no framework, no CDN, no build step.
@@ -75,6 +76,7 @@ Full formulas and API contracts are specified in [SPEC.md](SPEC.md).
 
 - **Surface temperature is an estimate, not a measurement.** Thermal bridges, furniture against external walls, and cold corners can sit colder than the room average. Entering a measured surface temperature tightens the reported confidence band to `±0.25`.
 - **The mould index is a model output, not a lab result.** It estimates growth conditions from forecast weather and room inputs rather than measuring spore counts or surface colonisation.
+- **The sporecast index is a model estimate, not a spore count, and not medical advice.** It combines forecast rainfall, humidity drops, temperature, room mould index, and ventilation rate into a 0–100 pressure score rather than measuring airborne spores.
 - **No legal or medical advice.** The timestamped evidence log is a personal record only, not legal advice for tenancy disputes, and the risk score is not medical advice. Consult public health guidance (WHO, ASCIA, National Asthma Council) or a clinician for health concerns.
 - **No whole-building thermal simulation or live sensors in v1.** Indoor temperature is treated as a steady user input per room.
 

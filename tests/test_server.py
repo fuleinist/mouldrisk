@@ -169,6 +169,17 @@ class TestServer(unittest.TestCase):
             self.assertIsNotNone(plan2["hero"])
             self.assertIn("airingWindow", plan2)
 
+    def test_plan_includes_sporecast(self) -> None:
+        status, _, raw = self._request(
+            "/api/plan", method="POST", body={"lat": -37.91, "lon": 144.75}
+        )
+        self.assertEqual(status, 200)
+        plan = json.loads(raw.decode("utf-8"))
+        self.assertIn("sporecast", plan)
+        sporecast = plan["sporecast"]
+        self.assertEqual(len(sporecast["outdoor"]["days"]), 7)
+        self.assertEqual(len(sporecast["rooms"]), 3)
+
     def test_profile_laundry_days_validation_and_dedupe(self) -> None:
         # Default profile includes laundryDays ["Mon", "Thu"]
         status, _, raw = self._request("/api/profile")
